@@ -1349,13 +1349,18 @@ async function renderDashboard() {
     const grwCostVal = grwStocks.reduce((s,h)=>s + toRM(h.costBasis, h.market), closedGrw.cost);
     const grwPL      = grwStocks.reduce((s,h)=>{ const {pl}=calcStock(h); return s + toRM(pl ?? 0, h.market);}, closedGrw.pl);
     const grwPLPct   = grwCostVal ? (grwPL/grwCostVal*100) : 0;
+    // Realised gain from sells of growth stocks (still held or fully sold), in RM
+    const grwRealised = Object.values(holdings).filter(h => h.type === 'growth')
+      .reduce((s,h) => s + toRM(realisedGain[h.ticker] || 0, h.market), 0);
     html += `<div class="acc-section">
       <div class="acc-head">
         <div class="acc-head-row" style="align-items:baseline;">
           <div class="acc-type">Growth Acc</div>
+          <div class="acc-ann-label">Realised P/L</div>
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:2px;">
           <div class="acc-val">${rm(grwCurVal)}</div>
+          <div class="acc-ann-val ${grwRealised > 0.005 ? 'pos' : grwRealised < -0.005 ? 'neg' : 'dim'}">${rm(grwRealised, Math.abs(grwRealised) > 0.005)}</div>
         </div>
         <div class="acc-pl" style="margin-top:4px;">
           <span class="${cc(grwPL)}">${rm(grwPL, true)}</span>
@@ -2044,13 +2049,18 @@ async function renderDashboardHistorical(year) {
     const grwCostVal = grwStocks.reduce((s,h)=>s+toRM(h.costBasis,h.market), closedGrw.cost);
     const grwPL = grwStocks.reduce((s,h)=>{ const {pl}=calcHistStock(h); return s+toRM(pl??0,h.market); }, closedGrw.pl);
     const grwPLPct = grwCostVal ? (grwPL/grwCostVal*100) : 0;
+    // Realised gain from sells of growth stocks (still held or fully sold), in RM
+    const grwRealised = Object.values(holdings).filter(h => h.type === 'growth')
+      .reduce((s,h) => s + toRM(realisedGain[h.ticker] || 0, h.market), 0);
     html += `<div class="acc-section">
       <div class="acc-head">
         <div class="acc-head-row" style="align-items:baseline;">
           <div class="acc-type">Growth Acc</div>
+          <div class="acc-ann-label">Realised P/L</div>
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:2px;">
           <div class="acc-val">${rm(grwCurVal)}</div>
+          <div class="acc-ann-val ${grwRealised > 0.005 ? 'pos' : grwRealised < -0.005 ? 'neg' : 'dim'}">${rm(grwRealised, Math.abs(grwRealised) > 0.005)}</div>
         </div>
         <div class="acc-pl" style="margin-top:4px;">
           <span class="${cc(grwPL)}">${rm(grwPL, true)}</span>
