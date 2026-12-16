@@ -869,8 +869,8 @@ function closedTotals(holdings, realisedGain, divMap, toRM, type) {
   return { pl, cost };
 }
 
-// One-line "Label +RM0.00" for the right side of the Growth Acc header
-function grwSubPL(label, val) {
+// One-line "Label +RM0.00" for the right side of the account headers
+function subPL(label, val) {
   const zero = Math.abs(val) < 0.005;
   return `<div style="font-size:12px;white-space:nowrap;"><span style="font-size:10px;color:var(--text2);margin-right:6px;">${label}</span><span style="font-weight:600;" class="${zero ? 'dim' : cc(val)}">${rm(val, !zero)}</span></div>`;
 }
@@ -1323,25 +1323,27 @@ async function renderDashboard() {
     const divCostVal = divStocks.reduce((s,h)=> s + toRM(h.costBasis, h.market), closedDiv.cost);
     const divPL      = divStocks.reduce((s,h)=>{ const {unrealised,realised}=calcStock(h); const dv=toRM(divMap[h.ticker]||0, h.market); return s + toRM((unrealised??0)+realised, h.market) + dv; }, closedDiv.pl);
     const divPLPct   = divCostVal ? (divPL/divCostVal*100) : 0;
-    const divEstAnnual = divStocks.reduce((s,h)=>{ const {estAnnualDV}=calcStock(h); return s + toRM(estAnnualDV??0, h.market); },0);
-    const divEstYieldPct = divCurVal ? (divEstAnnual/divCurVal*100) : 0;
+    // Realised gain from sells of dividend stocks (still held or fully sold), in RM
+    const divRealised = Object.values(holdings).filter(h => h.type === 'dividend')
+      .reduce((s,h) => s + toRM(realisedGain[h.ticker] || 0, h.market), 0);
+    // Unrealised gain on dividend stocks still held, in RM (EPF/ASNB are always 0)
+    const divUnrealised = divStocks.reduce((s,h)=>{ const {unrealised}=calcStock(h); return s + toRM(unrealised ?? 0, h.market); }, 0);
 
     html += `<div class="acc-section">
       <div class="acc-head">
         <div class="acc-head-row" style="align-items:baseline;">
           <div class="acc-type">Dividend Acc</div>
-          <div class="acc-ann-label">Est. Annual DV</div>
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:2px;">
           <div class="acc-val">${rm(divCurVal)}</div>
-          <div class="acc-ann-val">${divEstAnnual > 0 ? rm(divEstAnnual) : 'RM—'}</div>
+          ${subPL('Realised', divRealised)}
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:4px;">
           <div class="acc-pl" style="margin-top:0;">
             <span class="${cc(divPL)}">${rm(divPL, true)}</span>
             <span class="${cc(divPLPct)}">${divPLPct>=0?'+':''}${divPLPct.toFixed(2)}%</span>
           </div>
-          <div class="acc-ann-pct">${divEstYieldPct > 0 ? divEstYieldPct.toFixed(2)+'%' : ''}</div>
+          ${subPL('Unrealised', divUnrealised)}
         </div>
       </div>
       <div class="col-head col-div"><span>STOCKS</span><span>P/L (%)</span><span>CAP GAIN / DV</span><span>LIVE / AVG</span></div>
@@ -1367,14 +1369,14 @@ async function renderDashboard() {
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:2px;">
           <div class="acc-val">${rm(grwCurVal)}</div>
-          ${grwSubPL('Realised', grwRealised)}
+          ${subPL('Realised', grwRealised)}
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:4px;">
           <div class="acc-pl" style="margin-top:0;">
             <span class="${cc(grwPL)}">${rm(grwPL, true)}</span>
             <span class="${cc(grwPLPct)}">${grwPLPct>=0?'+':''}${grwPLPct.toFixed(2)}%</span>
           </div>
-          ${grwSubPL('Unrealised', grwUnrealised)}
+          ${subPL('Unrealised', grwUnrealised)}
         </div>
       </div>
       <div class="col-head col-grow"><span>STOCKS</span><span>P/L (%)</span><span>LIVE / AVG</span><span>VALUE</span></div>
@@ -2029,24 +2031,26 @@ async function renderDashboardHistorical(year) {
     const divCostVal = divStocks.reduce((s,h)=>s+toRM(h.costBasis,h.market), closedDiv.cost);
     const divPL      = divStocks.reduce((s,h)=>{ const {unrealised,realised}=calcHistStock(h); return s+toRM((unrealised??0)+realised,h.market)+toRM(divMap[h.ticker]||0,h.market); }, closedDiv.pl);
     const divPLPct   = divCostVal ? (divPL/divCostVal*100) : 0;
-    const divEstAnnual = divStocks.reduce((s,h)=>{ const {estAnnualDV}=calcHistStock(h); return s+toRM(estAnnualDV??0,h.market); },0);
-    const divEstYieldPct = divCurVal ? (divEstAnnual/divCurVal*100) : 0;
+    // Realised gain from sells of dividend stocks (still held or fully sold), in RM
+    const divRealised = Object.values(holdings).filter(h => h.type === 'dividend')
+      .reduce((s,h) => s + toRM(realisedGain[h.ticker] || 0, h.market), 0);
+    // Unrealised gain on dividend stocks still held, in RM (EPF/ASNB are always 0)
+    const divUnrealised = divStocks.reduce((s,h)=>{ const {unrealised}=calcHistStock(h); return s + toRM(unrealised ?? 0, h.market); }, 0);
     html += `<div class="acc-section">
       <div class="acc-head">
         <div class="acc-head-row" style="align-items:baseline;">
           <div class="acc-type">Dividend Acc</div>
-          <div class="acc-ann-label">Est. Annual DV</div>
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:2px;">
           <div class="acc-val">${rm(divCurVal)}</div>
-          <div class="acc-ann-val">${divEstAnnual>0 ? rm(divEstAnnual) : 'RM—'}</div>
+          ${subPL('Realised', divRealised)}
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:4px;">
           <div class="acc-pl" style="margin-top:0;">
             <span class="${cc(divPL)}">${rm(divPL, true)}</span>
             <span class="${cc(divPLPct)}">${divPLPct>=0?'+':''}${divPLPct.toFixed(2)}%</span>
           </div>
-          <div class="acc-ann-pct">${divEstYieldPct>0?divEstYieldPct.toFixed(2)+'%':''}</div>
+          ${subPL('Unrealised', divUnrealised)}
         </div>
       </div>
       <div class="col-head col-div"><span>STOCKS</span><span>P/L (%)</span><span>CAP GAIN / DV</span><span>LIVE / AVG</span></div>
@@ -2071,14 +2075,14 @@ async function renderDashboardHistorical(year) {
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:2px;">
           <div class="acc-val">${rm(grwCurVal)}</div>
-          ${grwSubPL('Realised', grwRealised)}
+          ${subPL('Realised', grwRealised)}
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:4px;">
           <div class="acc-pl" style="margin-top:0;">
             <span class="${cc(grwPL)}">${rm(grwPL, true)}</span>
             <span class="${cc(grwPLPct)}">${grwPLPct>=0?'+':''}${grwPLPct.toFixed(2)}%</span>
           </div>
-          ${grwSubPL('Unrealised', grwUnrealised)}
+          ${subPL('Unrealised', grwUnrealised)}
         </div>
       </div>
       <div class="col-head col-grow"><span>STOCKS</span><span>P/L (%)</span><span>CLOSE / AVG</span><span>VALUE</span></div>
