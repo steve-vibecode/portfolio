@@ -1323,9 +1323,9 @@ async function renderDashboard() {
     const divCostVal = divStocks.reduce((s,h)=> s + toRM(h.costBasis, h.market), closedDiv.cost);
     const divPL      = divStocks.reduce((s,h)=>{ const {unrealised,realised}=calcStock(h); const dv=toRM(divMap[h.ticker]||0, h.market); return s + toRM((unrealised??0)+realised, h.market) + dv; }, closedDiv.pl);
     const divPLPct   = divCostVal ? (divPL/divCostVal*100) : 0;
-    // Realised gain from sells of dividend stocks (still held or fully sold), in RM
+    // Realised = gains from sells + dividends received, for dividend stocks (still held or fully sold), in RM
     const divRealised = Object.values(holdings).filter(h => h.type === 'dividend')
-      .reduce((s,h) => s + toRM(realisedGain[h.ticker] || 0, h.market), 0);
+      .reduce((s,h) => s + toRM((realisedGain[h.ticker] || 0) + (divMap[h.ticker] || 0), h.market), 0);
     // Unrealised gain on dividend stocks still held, in RM (EPF/ASNB are always 0)
     const divUnrealised = divStocks.reduce((s,h)=>{ const {unrealised}=calcStock(h); return s + toRM(unrealised ?? 0, h.market); }, 0);
 
@@ -1336,7 +1336,7 @@ async function renderDashboard() {
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:2px;">
           <div class="acc-val">${rm(divCurVal)}</div>
-          ${subPL('Realised', divRealised)}
+          ${subPL('Realised (incl. DV)', divRealised)}
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:4px;">
           <div class="acc-pl" style="margin-top:0;">
@@ -2031,9 +2031,9 @@ async function renderDashboardHistorical(year) {
     const divCostVal = divStocks.reduce((s,h)=>s+toRM(h.costBasis,h.market), closedDiv.cost);
     const divPL      = divStocks.reduce((s,h)=>{ const {unrealised,realised}=calcHistStock(h); return s+toRM((unrealised??0)+realised,h.market)+toRM(divMap[h.ticker]||0,h.market); }, closedDiv.pl);
     const divPLPct   = divCostVal ? (divPL/divCostVal*100) : 0;
-    // Realised gain from sells of dividend stocks (still held or fully sold), in RM
+    // Realised = gains from sells + dividends received, for dividend stocks (still held or fully sold), in RM
     const divRealised = Object.values(holdings).filter(h => h.type === 'dividend')
-      .reduce((s,h) => s + toRM(realisedGain[h.ticker] || 0, h.market), 0);
+      .reduce((s,h) => s + toRM((realisedGain[h.ticker] || 0) + (divMap[h.ticker] || 0), h.market), 0);
     // Unrealised gain on dividend stocks still held, in RM (EPF/ASNB are always 0)
     const divUnrealised = divStocks.reduce((s,h)=>{ const {unrealised}=calcHistStock(h); return s + toRM(unrealised ?? 0, h.market); }, 0);
     html += `<div class="acc-section">
@@ -2043,7 +2043,7 @@ async function renderDashboardHistorical(year) {
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:2px;">
           <div class="acc-val">${rm(divCurVal)}</div>
-          ${subPL('Realised', divRealised)}
+          ${subPL('Realised (incl. DV)', divRealised)}
         </div>
         <div class="acc-head-row" style="align-items:baseline;margin-top:4px;">
           <div class="acc-pl" style="margin-top:0;">
