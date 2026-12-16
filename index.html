@@ -856,6 +856,19 @@ function tickerBadge(ticker, market) {
   return `<div class="ticker-badge" style="background:${bg};color:${fg};font-size:${fs};text-align:center;display:flex;align-items:center;justify-content:center;line-height:1.1;">${label}</div>`;
 }
 
+// P/L and cost of fully sold positions (realised gain + dividends they paid), in RM.
+// Lets totals include closed positions even though they no longer show as rows.
+function closedTotals(holdings, realisedGain, divMap, toRM, type) {
+  let pl = 0, cost = 0;
+  for (const h of Object.values(holdings)) {
+    if (h.units > 0.00001) continue;
+    if (type && h.type !== type) continue;
+    pl   += toRM((realisedGain[h.ticker] || 0) + (divMap[h.ticker] || 0), h.market);
+    cost += toRM(h.soldCost || 0, h.market);
+  }
+  return { pl, cost };
+}
+
 function today() { return new Date().toISOString().split('T')[0]; }
 
 // ── MARKET CHANGE HANDLER (EPF / EU) ──────────────────────────────────────────
@@ -1055,7 +1068,7 @@ async function renderDashboard() {
   const realisedGain = {}; // realised gain per ticker from sells
 
   for (const t of txns) {
-    if (!holdings[t.ticker]) holdings[t.ticker] = { ticker: t.ticker, market: t.market, type: t.type, units: 0, costBasis: 0 };
+    if (!holdings[t.ticker]) holdings[t.ticker] = { ticker: t.ticker, market: t.market, type: t.type, units: 0, costBasis: 0, soldCost: 0 };
     const h = holdings[t.ticker];
     if (t.action === 'buy') {
       h.costBasis += t.units * t.price;
@@ -1064,6 +1077,7 @@ async function renderDashboard() {
       const avg     = h.units ? h.costBasis / h.units : 0;
       const realised = (t.price - avg) * t.units; // gain/loss on this sell
       realisedGain[t.ticker] = (realisedGain[t.ticker] || 0) + realised;
+      h.soldCost   += avg * t.units;
       h.costBasis  -= avg * t.units;
       h.units      -= t.units;
     }
@@ -1228,16 +1242,20 @@ async function renderDashboard() {
 
   if (!rates.usd) console.warn('Exchange rate missing — USD values will show as 0');
 
-  // P/L = unrealised + realised + dividends received (all converted to RM)
+  // P/L = unrealised + realised + dividends received (all converted to RM),
+  // including positions that have been fully sold
+  const closedAll = closedTotals(holdings, realisedGain, divMap, toRM);
+  const closedDiv = closedTotals(holdings, realisedGain, divMap, toRM, 'dividend');
+  const closedGrw = closedTotals(holdings, realisedGain, divMap, toRM, 'growth');
   const totalPLRM = active.reduce((s,h)=>{
     const {unrealised, realised} = calcStock(h);
     const capGainRM = toRM((unrealised??0) + realised, h.market);
     const dvRM      = toRM(divMap[h.ticker] || 0, h.market);
     return s + capGainRM + dvRM;
-  }, 0);
+  }, closedAll.pl);
 
   const totalValRM = active.reduce((s,h)=>{ const {curVal}=calcStock(h); return s + toRM(curVal ?? h.costBasis, h.market); }, 0);
-  const totalCost  = active.reduce((s,h) => s + toRM(h.costBasis, h.market), 0);
+  const totalCost  = active.reduce((s,h) => s + toRM(h.costBasis, h.market), closedAll.cost);
   const totalPLPct = totalCost ? (totalPLRM / totalCost * 100) : 0;
 
   // Today's P/L across all holdings (EPF and ASNB add RM0 but count in the % base)
@@ -1296,8 +1314,8 @@ async function renderDashboard() {
   if (divStocks.length) {
 
     const divCurVal  = divStocks.reduce((s,h)=>{ const {curVal}=calcStock(h); return s + toRM(curVal ?? h.costBasis, h.market); },0);
-    const divCostVal = divStocks.reduce((s,h)=> s + toRM(h.costBasis, h.market), 0);
-    const divPL      = divStocks.reduce((s,h)=>{ const {unrealised,realised}=calcStock(h); const dv=toRM(divMap[h.ticker]||0, h.market); return s + toRM((unrealised??0)+realised, h.market) + dv; },0);
+    const divCostVal = divStocks.reduce((s,h)=> s + toRM(h.costBasis, h.market), closedDiv.cost);
+    const divPL      = divStocks.reduce((s,h)=>{ const {unrealised,realised}=calcStock(h); const dv=toRM(divMap[h.ticker]||0, h.market); return s + toRM((unrealised??0)+realised, h.market) + dv; }, closedDiv.pl);
     const divPLPct   = divCostVal ? (divPL/divCostVal*100) : 0;
     const divEstAnnual = divStocks.reduce((s,h)=>{ const {estAnnualDV}=calcStock(h); return s + toRM(estAnnualDV??0, h.market); },0);
     const divEstYieldPct = divCurVal ? (divEstAnnual/divCurVal*100) : 0;
@@ -1328,8 +1346,8 @@ async function renderDashboard() {
   // Growth section
   if (grwStocks.length) {
     const grwCurVal  = grwStocks.reduce((s,h)=>{ const {curVal}=calcStock(h); return s+toRM(curVal ?? h.costBasis, h.market); },0);
-    const grwCostVal = grwStocks.reduce((s,h)=>s + toRM(h.costBasis, h.market), 0);
-    const grwPL      = grwStocks.reduce((s,h)=>{ const {pl}=calcStock(h); return s + toRM(pl ?? 0, h.market);}, 0);
+    const grwCostVal = grwStocks.reduce((s,h)=>s + toRM(h.costBasis, h.market), closedGrw.cost);
+    const grwPL      = grwStocks.reduce((s,h)=>{ const {pl}=calcStock(h); return s + toRM(pl ?? 0, h.market);}, closedGrw.pl);
     const grwPLPct   = grwCostVal ? (grwPL/grwCostVal*100) : 0;
     html += `<div class="acc-section">
       <div class="acc-head">
@@ -1546,13 +1564,13 @@ async function renderDVSummary() {
   const realisedGain = {};
   for (const t of txns) {
     if (new Date(t.date).getTime() > cutoff) continue;
-    if (!holdings[t.ticker]) holdings[t.ticker] = { ticker: t.ticker, market: t.market, type: t.type, units: 0, costBasis: 0 };
+    if (!holdings[t.ticker]) holdings[t.ticker] = { ticker: t.ticker, market: t.market, type: t.type, units: 0, costBasis: 0, soldCost: 0 };
     const h = holdings[t.ticker];
     if (t.action === 'buy') { h.costBasis += t.units * t.price; h.units += t.units; }
     else {
       const avg = h.units ? h.costBasis / h.units : 0;
       realisedGain[t.ticker] = (realisedGain[t.ticker] || 0) + (t.price - avg) * t.units;
-      h.costBasis -= avg * t.units; h.units -= t.units;
+      h.soldCost += avg * t.units; h.costBasis -= avg * t.units; h.units -= t.units;
     }
   }
 
@@ -1626,11 +1644,14 @@ async function renderDVSummary() {
   });
 
   const totalAssets   = stockRows.reduce((s, r) => s + toRM(r.curVal ?? r.costBasis, r.market), 0);
-  const totalPLInclDV = stockRows.reduce((s, r) => s + toRM(r.plInclDV, r.market), 0);
+  // Fully sold dividend stocks still count: realised gain + the dividends they paid
+  const closedDivSum = closedTotals(holdings, realisedGain, divMap, toRM, 'dividend');
+  const closedDivNoDV = closedTotals(holdings, realisedGain, {}, toRM, 'dividend');
+  const totalPLInclDV = stockRows.reduce((s, r) => s + toRM(r.plInclDV, r.market), closedDivSum.pl);
   const totalPLExclDV = stockRows.reduce((s, r) => {
     if (r.market === 'EPF' || isASNB(r.ticker)) return s; // no cap gain for EPF/ASNB
     return s + toRM((r.curVal ?? r.costBasis) - r.costBasis + (realisedGain[r.ticker]||0), r.market);
-  }, 0);
+  }, closedDivNoDV.pl);
   const totalDVThisYear = monthlyTotals.reduce((s, v) => s + v, 0);
   const totalEstAnnDV = stockRows.reduce((s, r) => s + toRM(r.estAnnDV ?? 0, r.market), 0);
   const totalDVYield  = totalAssets ? (totalEstAnnDV / totalAssets * 100) : 0;
@@ -1793,13 +1814,13 @@ async function renderDashboardHistorical(year) {
   for (const t of txns) {
     const tDate = new Date(t.date).getTime();
     if (tDate > cutoff) continue;
-    if (!holdings[t.ticker]) holdings[t.ticker] = { ticker: t.ticker, market: t.market, type: t.type, units: 0, costBasis: 0 };
+    if (!holdings[t.ticker]) holdings[t.ticker] = { ticker: t.ticker, market: t.market, type: t.type, units: 0, costBasis: 0, soldCost: 0 };
     const h = holdings[t.ticker];
     if (t.action === 'buy') { h.costBasis += t.units * t.price; h.units += t.units; }
     else {
       const avg = h.units ? h.costBasis / h.units : 0;
       realisedGain[t.ticker] = (realisedGain[t.ticker] || 0) + (t.price - avg) * t.units;
-      h.costBasis -= avg * t.units; h.units -= t.units;
+      h.soldCost += avg * t.units; h.costBasis -= avg * t.units; h.units -= t.units;
     }
   }
 
@@ -1963,11 +1984,14 @@ async function renderDashboardHistorical(year) {
   }
 
   const totalValRM = active.reduce((s,h)=>{ const {curVal}=calcHistStock(h); return s + toRM(curVal ?? h.costBasis, h.market); }, 0);
+  const closedAll = closedTotals(holdings, realisedGain, divMap, toRM);
+  const closedDiv = closedTotals(holdings, realisedGain, divMap, toRM, 'dividend');
+  const closedGrw = closedTotals(holdings, realisedGain, divMap, toRM, 'growth');
   const totalPLRM  = active.reduce((s,h)=>{
     const {unrealised,realised}=calcHistStock(h);
     return s + toRM((unrealised??0)+realised, h.market) + toRM(divMap[h.ticker]||0, h.market);
-  },0);
-  const totalCost  = active.reduce((s,h) => s + toRM(h.costBasis, h.market), 0);
+  }, closedAll.pl);
+  const totalCost  = active.reduce((s,h) => s + toRM(h.costBasis, h.market), closedAll.cost);
   const totalPLPct = totalCost ? (totalPLRM / totalCost * 100) : 0;
 
   let html = '';
@@ -1987,8 +2011,8 @@ async function renderDashboardHistorical(year) {
 
   if (divStocks.length) {
     const divCurVal  = divStocks.reduce((s,h)=>{ const {curVal}=calcHistStock(h); return s+toRM(curVal??h.costBasis,h.market); },0);
-    const divCostVal = divStocks.reduce((s,h)=>s+toRM(h.costBasis,h.market),0);
-    const divPL      = divStocks.reduce((s,h)=>{ const {unrealised,realised}=calcHistStock(h); return s+toRM((unrealised??0)+realised,h.market)+toRM(divMap[h.ticker]||0,h.market); },0);
+    const divCostVal = divStocks.reduce((s,h)=>s+toRM(h.costBasis,h.market), closedDiv.cost);
+    const divPL      = divStocks.reduce((s,h)=>{ const {unrealised,realised}=calcHistStock(h); return s+toRM((unrealised??0)+realised,h.market)+toRM(divMap[h.ticker]||0,h.market); }, closedDiv.pl);
     const divPLPct   = divCostVal ? (divPL/divCostVal*100) : 0;
     const divEstAnnual = divStocks.reduce((s,h)=>{ const {estAnnualDV}=calcHistStock(h); return s+toRM(estAnnualDV??0,h.market); },0);
     const divEstYieldPct = divCurVal ? (divEstAnnual/divCurVal*100) : 0;
@@ -2017,8 +2041,8 @@ async function renderDashboardHistorical(year) {
 
   if (grwStocks.length) {
     const grwCurVal = grwStocks.reduce((s,h)=>{ const {curVal}=calcHistStock(h); return s+toRM(curVal??h.costBasis,h.market); },0);
-    const grwCostVal = grwStocks.reduce((s,h)=>s+toRM(h.costBasis,h.market),0);
-    const grwPL = grwStocks.reduce((s,h)=>{ const {pl}=calcHistStock(h); return s+toRM(pl??0,h.market); },0);
+    const grwCostVal = grwStocks.reduce((s,h)=>s+toRM(h.costBasis,h.market), closedGrw.cost);
+    const grwPL = grwStocks.reduce((s,h)=>{ const {pl}=calcHistStock(h); return s+toRM(pl??0,h.market); }, closedGrw.pl);
     const grwPLPct = grwCostVal ? (grwPL/grwCostVal*100) : 0;
     html += `<div class="acc-section">
       <div class="acc-head">
