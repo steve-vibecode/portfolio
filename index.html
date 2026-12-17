@@ -849,11 +849,17 @@ function badgeColor(ticker) {
   return colors[Math.abs(h)];
 }
 
-function tickerBadge(ticker, market) {
+function tickerBadge(ticker, market, weightPct = null) {
   const [bg, fg] = badgeColor(ticker);
-  const label = displayName(ticker, market);
-  const fs = label.length <= 3 ? '8px' : label.length <= 4 ? '7px' : label.length <= 6 ? '6px' : '5px';
-  return `<div class="ticker-badge" style="background:${bg};color:${fg};font-size:${fs};text-align:center;display:flex;align-items:center;justify-content:center;line-height:1.1;">${label}</div>`;
+  const hasW  = weightPct !== null && isFinite(weightPct);
+  const label = hasW
+    ? (weightPct >= 99.95 ? '100' : weightPct < 0.05 && weightPct > 0 ? '<0.1' : weightPct.toFixed(1)) + '%'
+    : displayName(ticker, market);
+  const fs = hasW
+    ? (label.length <= 4 ? '8px' : '7px')
+    : label.length <= 3 ? '8px' : label.length <= 4 ? '7px' : label.length <= 6 ? '6px' : '5px';
+  const tip = hasW ? `${displayName(ticker, market)}: ${weightPct.toFixed(2)}% of portfolio` : label;
+  return `<div class="ticker-badge" title="${tip}" style="background:${bg};color:${fg};font-size:${fs};text-align:center;display:flex;align-items:center;justify-content:center;line-height:1.1;">${label}</div>`;
 }
 
 // P/L and cost of fully sold positions (realised gain + dividends they paid), in RM.
@@ -1192,7 +1198,7 @@ async function renderDashboard() {
       return `
       <div class="stock-row row-div">
         <div class="ticker-wrap">
-          ${tickerBadge(h.ticker, h.market)}
+          ${tickerBadge(h.ticker, h.market, toRM(curVal ?? h.costBasis, h.market) / totalValRM * 100)}
           <div>
             <div class="s-name">${displayName(h.ticker, h.market)}</div>
             <div class="s-units">${unitsStr(h)} ${isEPF || asnb ? 'units' : 'shares'}</div>
@@ -1221,7 +1227,7 @@ async function renderDashboard() {
       return `
       <div class="stock-row row-grow">
         <div class="ticker-wrap">
-          ${tickerBadge(h.ticker, h.market)}
+          ${tickerBadge(h.ticker, h.market, toRM(curVal ?? h.costBasis, h.market) / totalValRM * 100)}
           <div>
             <div class="s-name">${displayName(h.ticker, h.market)}</div>
             <div class="s-units">${unitsStr(h)} shares</div>
@@ -1950,7 +1956,7 @@ async function renderDashboardHistorical(year) {
       return `
       <div class="stock-row row-div">
         <div class="ticker-wrap">
-          ${tickerBadge(h.ticker, h.market)}
+          ${tickerBadge(h.ticker, h.market, toRM(curVal ?? h.costBasis, h.market) / totalValRM * 100)}
           <div>
             <div class="s-name">${displayName(h.ticker, h.market)}</div>
             <div class="s-units">${unitsStr(h)} ${isEPF || asnb ? 'units' : 'shares'}</div>
