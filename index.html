@@ -1985,7 +1985,7 @@ async function renderDashboardHistorical(year) {
       return `
       <div class="stock-row row-grow">
         <div class="ticker-wrap">
-          ${tickerBadge(h.ticker, h.market)}
+            ${tickerBadge(h.ticker, h.market, toRM(curVal ?? h.costBasis, h.market) / totalValRM * 100)}
           <div>
             <div class="s-name">${displayName(h.ticker, h.market)}</div>
             <div class="s-units">${unitsStr(h)} shares</div>
